@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b3d2e">
+<title>OrganizaGrana — suas finanças sem complicação</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f7f5;color:#12211a}
+header{background:#0b3d2e;color:#fff;padding:20px}header h1{margin:0;font-size:26px}header p{margin:6px 0 0;opacity:.85}
+main{max-width:720px;margin:auto;padding:16px} .card{background:#fff;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 2px 12px #0001}
+label{display:block;font-size:14px;margin:12px 0 6px}input,select{width:100%;padding:13px;border:1px solid #ccd6d0;border-radius:12px;font-size:16px}
+button{width:100%;padding:14px;border:0;border-radius:12px;background:#12805c;color:#fff;font-size:16px;font-weight:700;margin-top:14px;cursor:pointer}
+button.alt{background:#e7efea;color:#0b3d2e}.hidden{display:none}.big{font-size:36px;font-weight:800}.row{display:flex;gap:10px}.row>*{flex:1}
+nav{display:flex;gap:8px}nav button{background:#e7efea;color:#0b3d2e}nav button.on{background:#12805c;color:#fff}
+li{margin:8px 0}.muted{color:#5b6b62;font-size:14px}.err{color:#b00020}
+</style>
+</head>
+<body>
+<header><h1>OrganizaGrana</h1><p>Veja quanto sobra, controle dívidas e guarde sua reserva.</p></header>
+<main>
+<section id="auth" class="card">
+<h2>Entrar</h2>
+<p class="muted">Acesso individual de quem comprou. Cada conta pode usar no máximo 2 aparelhos.</p>
+<label>E-mail</label><input id="email" type="email" autocomplete="email" placeholder="voce@email.com">
+<label>Senha</label><input id="pass" type="password" autocomplete="current-password" placeholder="Sua senha">
+<p id="authErr" class="err"></p>
+<button id="login">Entrar</button>
+<button id="register" class="alt">Criar minha conta</button>
+<p class="muted">Versão de teste: contas ficam salvas neste aparelho. Na versão de venda, o login é ligado ao servidor e à confirmação do pagamento.</p>
+</section>
+
+<section id="app" class="hidden">
+<nav><button data-tab="mes" class="on">Meu mês</button><button data-tab="dividas">Dívidas</button><button data-tab="reserva">Reserva</button></nav>
+<div class="card"><div class="muted">Sobrou neste mês</div><div class="big" id="saldo">R$ 0,00</div><p id="resumo" class="muted"></p></div>
+
+<div id="tab-mes" class="card">
+<h2>Lançar</h2>
+<div class="row"><select id="tipo"><option value="gasto">Gasto</option><option value="ganho">Ganho</option></select>
+<select id="cat"><option>Mercado</option><option>Casa</option><option>Transporte</option><option>Lazer</option><option>Saúde</option><option>Salário</option><option>Outro</option></select></div>
+<label>Valor (R$)</label><input id="valor" inputmode="decimal" placeholder="50,00">
+<button id="addTx">Adicionar</button>
+<h3>Últimos lançamentos</h3><ul id="txs"></ul>
+</div>
+
+<div id="tab-dividas" class="card hidden">
+<h2>Dívidas</h2>
+<label>Nome da dívida</label><input id="dNome" placeholder="Cartão, empréstimo...">
+<label>Valor total (R$)</label><input id="dValor" inputmode="decimal">
+<label>Vencimento</label><input id="dVenc" type="date">
+<button id="addDebt">Adicionar dívida</button>
+<ul id="debts"></ul>
+</div>
+
+<div id="tab-reserva" class="card hidden">
+<h2>Reserva</h2>
+<label>Meta (R$)</label><input id="meta" inputmode="decimal" placeholder="1000">
+<label>Já guardado (R$)</label><input id="guardado" inputmode="decimal" placeholder="0">
+<button id="saveGoal">Salvar reserva</button>
+<p id="goalTxt" class="muted"></p>
+</div>
+
+<button id="logout" class="alt">Sair</button>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const money=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const parse=v=>parseFloat(String(v).replace(/\./g,'').replace(',','.'))||0;
+let deviceId=localStorage.getItem('og_device');
+if(!deviceId){deviceId=crypto.randomUUID();localStorage.setItem('og_device',deviceId)}
+let user=null,data=null;
+const users=()=>JSON.parse(localStorage.getItem('og_users')||'{}');
+const saveUsers=u=>localStorage.setItem('og_users',JSON.stringify(u));
+async function hash(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function loadData(){data=JSON.parse(localStorage.getItem('og_data_'+user)||'{"txs":[],"debts":[],"meta":0,"guardado":0}');render()}
+function saveData(){localStorage.setItem('og_data_'+user,JSON.stringify(data));render()}
+function enter(email){user=email;$('auth').classList.add('hidden');$('app').classList.remove('hidden');loadData()}
+$('register').onclick=async()=>{
+ const email=$('email').value.trim().toLowerCase(),pass=$('pass').value;
+ if(!email||pass.length<6){$('authErr').textContent='Use um e-mail válido e senha com pelo menos 6 caracteres.';return}
+ const u=users(); if(u[email]){$('authErr').textContent='Essa conta já existe. Toque em Entrar.';return}
+ u[email]={pass:await hash(pass),devices:[deviceId]};saveUsers(u);enter(email);
+};
+$('login').onclick=async()=>{
+ const email=$('email').value.trim().toLowerCase(),pass=$('pass').value,u=users();
+ if(!u[email]||u[email].pass!==await hash(pass)){$('authErr').textContent='E-mail ou senha incorretos.';return}
+ if(!u[email].devices.includes(deviceId)){
+   if(u[email].devices.length>=2){$('authErr').textContent='Limite de aparelhos atingido. Esta conta já está em 2 aparelhos.';return}
+   u[email].devices.push(deviceId);saveUsers(u);
+ }
+ enter(email);
+};
+$('logout').onclick=()=>location.reload();
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+ ['mes','dividas','reserva'].forEach(t=>$('tab-'+t).classList.toggle('hidden',t!==b.dataset.tab));
+});
+$('addTx').onclick=()=>{const v=parse($('valor').value);if(!v)return;data.txs.unshift({tipo:$('tipo').value,cat:$('cat').value,v});$('valor').value='';saveData()};
+$('addDebt').onclick=()=>{const v=parse($('dValor').value);if(!v||!$('dNome').value)return;data.debts.push({nome:$('dNome').value,v,pago:0,venc:$('dVenc').value});saveData()};
+$('saveGoal').onclick=()=>{data.meta=parse($('meta').value);data.guardado=parse($('guardado').value);saveData()};
+window.payDebt=i=>{const v=parse(prompt('Quanto você pagou?'));if(v){data.debts[i].pago+=v;saveData()}};
+function render(){
+ const ganhos=data.txs.filter(t=>t.tipo==='ganho').reduce((s,t)=>s+t.v,0);
+ const gastos=data.txs.filter(t=>t.tipo==='gasto').reduce((s,t)=>s+t.v,0);
+ $('saldo').textContent=money(ganhos-gastos);
+ $('resumo').textContent=`Entrou ${money(ganhos)} · Saiu ${money(gastos)}`;
+ $('txs').innerHTML=data.txs.slice(0,20).map(t=>`<li>${t.tipo==='ganho'?'➕':'➖'} ${t.cat}: <b>${money(t.v)}</b></li>`).join('')||'<li class="muted">Nada lançado ainda.</li>';
+ $('debts').innerHTML=data.debts.map((d,i)=>`<li><b>${d.nome}</b>: falta ${money(Math.max(d.v-d.pago,0))} de ${money(d.v)} ${d.venc?'· vence '+d.venc.split('-').reverse().join('/'):''} <button class="alt" onclick="payDebt(${i})">Paguei um pedaço</button></li>`).join('')||'<li class="muted">Nenhuma dívida cadastrada.</li>';
+ $('meta').value=data.meta||'';$('guardado').value=data.guardado||'';
+ $('goalTxt').textContent=data.meta?`Você guardou ${money(data.guardado)} de ${money(data.meta)} (${Math.min(100,Math.round(data.guardado/data.meta*100))}%).`:'Defina sua primeira meta.';
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
