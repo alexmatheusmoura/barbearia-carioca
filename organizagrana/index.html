@@ -73,13 +73,13 @@ if(!deviceId){deviceId=crypto.randomUUID();localStorage.setItem('og_device',devi
 let user=null,data=null;
 const users=()=>JSON.parse(localStorage.getItem('og_users')||'{}');
 const saveUsers=u=>localStorage.setItem('og_users',JSON.stringify(u));
-async function hash(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function hash(s){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return 'h'+h}}
 function loadData(){data=JSON.parse(localStorage.getItem('og_data_'+user)||'{"txs":[],"debts":[],"meta":0,"guardado":0}');render()}
 function saveData(){localStorage.setItem('og_data_'+user,JSON.stringify(data));render()}
 function enter(email){user=email;$('auth').classList.add('hidden');$('app').classList.remove('hidden');loadData()}
 $('register').onclick=async()=>{
  const email=$('email').value.trim().toLowerCase(),pass=$('pass').value;
- if(!email||pass.length<6){$('authErr').textContent='Use um e-mail válido e senha com pelo menos 6 caracteres.';return}
+ if(!email.includes('@')||!pass){$('authErr').textContent='Preenche e-mail e senha pra criar a conta.';alert('Preenche e-mail e senha pra criar a conta.');return}
  const u=users(); if(u[email]){$('authErr').textContent='Essa conta já existe. Toque em Entrar.';return}
  u[email]={pass:await hash(pass),devices:[deviceId]};saveUsers(u);enter(email);
 };
